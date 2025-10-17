@@ -20,6 +20,8 @@ const routeLabel = computed(() => state.activeRouteKey || '未知路由')
 const statusBanner = computed(() => state.statusMessage || '')
 const lastSavedLabel = computed(() => state.lastSavedAt || '—')
 const stepsCount = computed(() => state.steps.length)
+const progressPlaceholderCurrent = '{{current}}'
+const progressPlaceholderTotal = '{{total}}'
 
 const sideOptions = [
   { label: '自动', value: '' },
@@ -36,8 +38,6 @@ const alignOptions = [
   { label: '居中', value: 'center' },
   { label: '末尾', value: 'end' },
 ]
-
-const findStep = (id) => state.steps.find((item) => item.id === id)
 
 const draggingId = ref(null)
 
@@ -87,8 +87,16 @@ if (typeof window !== 'undefined') {
 }
 
 const handleTextInput = (id, field, value) => {
-  const trimmed = (value ?? '').toString().trim()
-  actions.updateStep(id, { [field]: trimmed ? trimmed : undefined })
+  if (typeof value === 'boolean') {
+    actions.updateStep(id, { [field]: value })
+    return
+  }
+  if (value === null || value === undefined) {
+    actions.updateStep(id, { [field]: undefined })
+    return
+  }
+  const trimmed = value.toString().trim()
+  actions.updateStep(id, { [field]: trimmed || undefined })
 }
 
 const handleNumberInput = (id, field, value) => {
@@ -114,21 +122,6 @@ const handleScrollToggle = (id, checked) => {
   actions.updateStep(id, { scrollIntoView: checked })
 }
 
-const handleMediaField = (id, field, value) => {
-  const step = findStep(id)
-  const media = { ...(step?.media || {}) }
-  const text = (value ?? '').toString().trim()
-  if (text) {
-    media[field] = text
-  } else {
-    delete media[field]
-  }
-  if (!media.type && !media.src) {
-    actions.updateStep(id, { media: undefined })
-  } else {
-    actions.updateStep(id, { media })
-  }
-}
 </script>
 
 <template>
@@ -254,22 +247,23 @@ const handleMediaField = (id, field, value) => {
                   <div class="step-card__actions">
                     <button
                       type="button"
-                      class="text-button text-button--danger"
+                      class="icon-button--plain"
+                      aria-label="移除此步骤"
                       @click="actions.removeStep(step.id)"
                     >
-                      移除
+                      ×
                     </button>
                   </div>
                 </header>
 
                 <div class="step-card__body">
                   <div class="form-grid">
-                    <label>
+                    <label class="full">
                       <span>标题</span>
                       <input
                         type="text"
                         :value="step.title"
-                        @input="actions.updateStep(step.id, { title: $event.target.value })"
+                        @input="handleTextInput(step.id, 'title', $event.target.value)"
                         placeholder="步骤标题"
                       />
                     </label>
@@ -278,7 +272,7 @@ const handleMediaField = (id, field, value) => {
                       <textarea
                         rows="2"
                         :value="step.description"
-                        @input="actions.updateStep(step.id, { description: $event.target.value })"
+                        @input="handleTextInput(step.id, 'description', $event.target.value)"
                         placeholder="为提示添加说明"
                       />
                     </label>
@@ -291,42 +285,42 @@ const handleMediaField = (id, field, value) => {
                         <span class="label">引导类型</span>
                         <span class="value">Popover</span>
                       </div>
-                    <label>
-                      <span>Popover Side</span>
-                      <select
-                        :value="step.side || ''"
-                        @change="handleSelectInput(step.id, 'side', $event.target.value)"
-                      >
-                        <option v-for="option in sideOptions" :key="option.value || 'auto'" :value="option.value">
-                          {{ option.label }}
-                        </option>
-                      </select>
-                    </label>
-                    <label>
-                      <span>Popover Align</span>
-                      <select
-                        :value="step.align || ''"
-                        @change="handleSelectInput(step.id, 'align', $event.target.value)"
-                      >
-                        <option v-for="option in alignOptions" :key="option.value || 'auto'" :value="option.value">
-                          {{ option.label }}
-                        </option>
-                      </select>
-                    </label>
-                    <label class="full">
-                      <span>滚动行为</span>
-                      <div class="checkbox-inline">
+                      <label>
+                        <span>Popover Side</span>
+                        <select
+                          :value="step.side || ''"
+                          @change="handleSelectInput(step.id, 'side', $event.target.value)"
+                        >
+                          <option v-for="option in sideOptions" :key="option.value || 'auto'" :value="option.value">
+                            {{ option.label }}
+                          </option>
+                        </select>
+                      </label>
+                      <label>
+                        <span>Popover Align</span>
+                        <select
+                          :value="step.align || ''"
+                          @change="handleSelectInput(step.id, 'align', $event.target.value)"
+                        >
+                          <option v-for="option in alignOptions" :key="option.value || 'auto'" :value="option.value">
+                            {{ option.label }}
+                          </option>
+                        </select>
+                      </label>
+                      <label class="full">
+                        <span>滚动行为</span>
+                        <div class="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            :checked="step.scrollIntoView !== false"
+                            @change="handleScrollToggle(step.id, $event.target.checked)"
+                          />
+                          <span>自动滚动到目标元素</span>
+                        </div>
+                      </label>
+                      <label>
+                        <span>延迟 (ms)</span>
                         <input
-                          type="checkbox"
-                          :checked="step.scrollIntoView !== false"
-                          @change="handleScrollToggle(step.id, $event.target.checked)"
-                        />
-                        <span>自动滚动到目标元素</span>
-                      </div>
-                    </label>
-                    <label>
-                      <span>延迟 (ms)</span>
-                      <input
                         type="number"
                         min="0"
                         :value="typeof step.delay === 'number' ? step.delay : ''"
@@ -335,90 +329,72 @@ const handleMediaField = (id, field, value) => {
                       />
                     </label>
                     <label>
-                      <span>高亮边距 (px)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        :value="typeof step.highlightPadding === 'number' ? step.highlightPadding : ''"
-                        @input="handleNumberInput(step.id, 'highlightPadding', $event.target.value)"
-                        placeholder="默认"
-                      />
-                    </label>
-                    <label>
-                      <span>遮罩透明度</span>
-                      <input
-                        type="number"
-                        step="0.05"
-                        min="0"
-                        max="1"
-                        :value="typeof step.overlayOpacity === 'number' ? step.overlayOpacity : ''"
-                        @input="handleNumberInput(step.id, 'overlayOpacity', $event.target.value)"
-                        placeholder="默认"
-                      />
-                    </label>
-                    <label>
                       <span>下一步按钮</span>
-                      <input
-                        type="text"
-                        :value="step.nextBtnText || ''"
-                        @input="handleTextInput(step.id, 'nextBtnText', $event.target.value)"
-                        placeholder="默认文案"
-                      />
+                        <input
+                          type="text"
+                          :value="step.nextBtnText || ''"
+                          @input="handleTextInput(step.id, 'nextBtnText', $event.target.value)"
+                          placeholder="默认文案"
+                        />
                     </label>
                     <label>
                       <span>上一步按钮</span>
-                      <input
-                        type="text"
-                        :value="step.prevBtnText || ''"
-                        @input="handleTextInput(step.id, 'prevBtnText', $event.target.value)"
-                        placeholder="默认文案"
-                      />
+                        <input
+                          type="text"
+                          :value="step.prevBtnText || ''"
+                          @input="handleTextInput(step.id, 'prevBtnText', $event.target.value)"
+                          placeholder="默认文案"
+                        />
                     </label>
-                    <label>
-                      <span>完成按钮</span>
-                      <input
-                        type="text"
-                        :value="step.doneBtnText || ''"
-                        @input="handleTextInput(step.id, 'doneBtnText', $event.target.value)"
-                        placeholder="默认文案"
-                      />
-                    </label>
-                    <label>
-                      <span>自动操作</span>
-                      <input
-                        type="text"
-                        :value="step.action || ''"
-                        @input="handleTextInput(step.id, 'action', $event.target.value)"
-                        placeholder="如 click / focus"
-                      />
-                    </label>
-                    <label>
-                      <span>语言</span>
-                      <input
-                        type="text"
-                        :value="step.locale || ''"
-                        @input="handleTextInput(step.id, 'locale', $event.target.value)"
-                        :placeholder="defaultLocale || 'zh-CN'"
-                      />
-                    </label>
-                    <label>
-                      <span>媒体类型</span>
-                      <input
-                        type="text"
-                        :value="step.media?.type || ''"
-                        @input="handleMediaField(step.id, 'type', $event.target.value)"
-                        placeholder="image / video"
-                      />
-                    </label>
-                    <label>
-                      <span>媒体地址</span>
-                      <input
-                        type="text"
-                        :value="step.media?.src || ''"
-                        @input="handleMediaField(step.id, 'src', $event.target.value)"
-                        placeholder="/assets/guide/demo.png"
-                      />
-                    </label>
+                      <label>
+                        <span>完成按钮</span>
+                        <input
+                          type="text"
+                          :value="step.doneBtnText || ''"
+                          @input="handleTextInput(step.id, 'doneBtnText', $event.target.value)"
+                          placeholder="默认文案"
+                        />
+                      </label>
+                      <label>
+                        <span>自动操作</span>
+                        <input
+                          type="text"
+                          :value="step.action || ''"
+                          @input="handleTextInput(step.id, 'action', $event.target.value)"
+                          placeholder="如 click / focus"
+                        />
+                      </label>
+                      <label>
+                        <span>允许关闭</span>
+                        <div class="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            :checked="step.allowClose !== false"
+                            @change="handleTextInput(step.id, 'allowClose', $event.target.checked)"
+                          />
+                          <span>允许用户主动关闭提示</span>
+                        </div>
+                      </label>
+                      <label>
+                        <span>显示进度</span>
+                        <div class="checkbox-inline">
+                          <input
+                            type="checkbox"
+                            :checked="step.showProgress !== false"
+                            @change="handleTextInput(step.id, 'showProgress', $event.target.checked)"
+                          />
+                          <span>显示当前步骤 / 总步骤</span>
+                        </div>
+                      </label>
+                      <label class="full">
+                        <span>进度文案模板</span>
+                        <input
+                          type="text"
+                          :value="step.progressText || progressTemplateDefault"
+                          @input="handleTextInput(step.id, 'progressText', $event.target.value)"
+                        />
+                        <small class="input-help">支持 {{ progressPlaceholderCurrent }} / {{ progressPlaceholderTotal }} 占位符。</small>
+                      </label>
                       <p class="hint-inline full">显示条件已固定为元素存在 (when.exists)。</p>
                     </div>
                   </details>
@@ -449,20 +425,22 @@ const handleMediaField = (id, field, value) => {
 
 .guide-launch {
   pointer-events: auto;
-  padding: 8px 16px;
+  padding: 10px 18px;
   border-radius: 8px;
-  border: 1px solid rgba(30, 41, 59, 0.3);
-  background: rgba(17, 24, 39, 0.92);
-  color: #f8fafc;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  color: #374151;
   font-size: 12px;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition: background 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .guide-launch:hover {
-  background: rgba(30, 41, 59, 0.95);
+  background: #f3f4f6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
   transform: translateY(-1px);
 }
 
@@ -470,10 +448,10 @@ const handleMediaField = (id, field, value) => {
   pointer-events: auto;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
   background: #ffffff;
-  box-shadow: 0 28px 60px rgba(15, 23, 42, 0.24);
+  box-shadow: 0 18px 36px rgba(15, 23, 42, 0.12);
   display: flex;
   flex-direction: column;
   font-family: 'SF Pro Text', 'PingFang SC', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -482,7 +460,7 @@ const handleMediaField = (id, field, value) => {
 .panel-toolbar {
   position: relative;
   padding: 18px 24px 14px;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e5e7eb;
 }
 
 .toolbar-info {
@@ -504,10 +482,13 @@ const handleMediaField = (id, field, value) => {
   margin: 0;
 }
 
+
 .inline-meta {
   display: inline-flex;
   gap: 12px;
   flex-wrap: wrap;
+  font-size: 12px;
+  color: #374151;
 }
 
 .meta-item {
@@ -529,12 +510,13 @@ const handleMediaField = (id, field, value) => {
   color: #1f2937;
 }
 
+
 .route-line {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  color: #475569;
+  color: #374151;
 }
 
 .route-label {
@@ -545,6 +527,7 @@ const handleMediaField = (id, field, value) => {
 .route-meta {
   color: #94a3b8;
 }
+
 
 .action-row {
   display: flex;
@@ -622,9 +605,9 @@ const handleMediaField = (id, field, value) => {
 .route-badge {
   padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(59, 130, 246, 0.12);
-  color: #1d4ed8;
-  border: 1px solid rgba(59, 130, 246, 0.2);
+  background: #eef2ff;
+  color: #374151;
+  border: 1px solid #dbeafe;
 }
 
 .minimize-button {
@@ -635,27 +618,28 @@ const handleMediaField = (id, field, value) => {
   height: 28px;
   border: none;
   background: transparent;
-  color: #94a3b8;
+  color: #9ca3af;
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .minimize-button:hover {
-  color: #1f2937;
+  color: #4b5563;
 }
 
 .info-banner {
   margin: 0;
   padding: 8px 24px;
-  background: rgba(59, 130, 246, 0.12);
-  color: #1d4ed8;
+  background: #f3f4f6;
+  color: #374151;
   font-size: 12px;
+  border-bottom: 1px solid #e5e7eb;
 }
 
 .info-banner--accent {
-  background: rgba(21, 128, 61, 0.12);
-  color: #166534;
+  background: #ecfdf5;
+  color: #047857;
 }
 
 .panel-main {
@@ -667,20 +651,22 @@ const handleMediaField = (id, field, value) => {
   align-items: center;
 }
 
+
 .btn {
-  padding: 6px 12px;
+  padding: 8px 14px;
   font-size: 13px;
   border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.6);
-  background: #fff;
-  color: #1f2937;
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
+  color: #374151;
   cursor: pointer;
-  transition: background 0.2s ease, border 0.2s ease, color 0.2s ease;
+  transition: background 0.18s ease, border 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .btn:hover:not(:disabled) {
-  border-color: rgba(59, 130, 246, 0.6);
-  color: #1d4ed8;
+  background: #f3f4f6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
 }
 
 .btn:disabled {
@@ -688,15 +674,16 @@ const handleMediaField = (id, field, value) => {
   opacity: 0.55;
 }
 
+
 .btn--primary {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: #fff;
+  background: linear-gradient(180deg, #4f8efc 0%, #1d4ed8 100%);
+  border-color: #3b82f6;
+  color: #ffffff;
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: #1e40af;
-  border-color: #1e40af;
+  background: linear-gradient(180deg, #5b9afd 0%, #1e40af 100%);
+  border-color: #2563eb;
 }
 
 .btn--ghost {
@@ -735,6 +722,7 @@ const handleMediaField = (id, field, value) => {
   color: #64748b;
 }
 
+
 .steps-list {
   display: flex;
   flex-direction: column;
@@ -747,21 +735,27 @@ const handleMediaField = (id, field, value) => {
 }
 
 .step-card {
-  border: 1px solid rgba(148, 163, 184, 0.6);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #f8fafc 0%, #ffffff 80%);
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #ffffff;
   padding: 0;
   display: grid;
   gap: 0;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
   width: 100%;
   max-width: 520px;
   cursor: grab;
+  transition: box-shadow 0.18s ease, transform 0.18s ease;
+}
+
+.step-card:hover {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  transform: translateY(-1px);
 }
 
 .step-card.active {
-  border-color: rgba(99, 102, 241, 0.55);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }
 
 .step-card.dragging {
@@ -774,19 +768,20 @@ const handleMediaField = (id, field, value) => {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 16px 20px;
-  background: rgba(226, 232, 240, 0.55);
-  border-radius: 12px 12px 0 0;
+  padding: 14px 18px;
+  background: #f3f4f6;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 1px solid #e5e7eb;
 }
 
 .drag-handle {
   cursor: grab;
-  color: #94a3b8;
+  color: #9ca3af;
   font-size: 16px;
 }
 
 .step-card__body {
-  padding: 16px 20px 20px;
+  padding: 16px 18px 18px;
   display: grid;
   gap: 16px;
 }
@@ -822,33 +817,36 @@ const handleMediaField = (id, field, value) => {
   color: #1d4ed8;
 }
 
+
 .step-card__actions {
   display: flex;
   align-items: center;
 }
 
 
-.text-button {
+.icon-button--plain {
+  width: 24px;
+  height: 24px;
   border: none;
   background: transparent;
-  color: #2563eb;
-  font-size: 12px;
-  font-weight: 500;
+  color: #9ca3af;
+  font-size: 16px;
+  line-height: 1;
   cursor: pointer;
-  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.18s ease;
 }
 
-.text-button:hover {
-  text-decoration: underline;
+.icon-button--plain:hover {
+  color: #374151;
 }
 
-.text-button--danger {
-  color: #b91c1c;
-}
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
   gap: 12px;
 }
 
@@ -867,7 +865,7 @@ input,
 textarea,
 select {
   border-radius: 8px;
-  border: 1px solid #cbd5f5;
+  border: 1px solid #e5e7eb;
   padding: 6px 10px;
   font-size: 13px;
   color: #0f172a;
@@ -879,8 +877,8 @@ input:focus,
 textarea:focus,
 select:focus {
   outline: none;
-  border-color: #6366f1;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
 }
 
 textarea {
@@ -904,7 +902,7 @@ textarea {
   display: grid;
   gap: 12px;
   margin-top: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr;
 }
 
 .advanced-grid label,
@@ -970,4 +968,8 @@ textarea {
 .inline-meta {
   font-size: 12px;
   color: #475569;
+}
+.input-help {
+  font-size: 11px;
+  color: #9ca3af;
 }

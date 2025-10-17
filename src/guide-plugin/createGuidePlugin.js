@@ -59,6 +59,8 @@ const getDefaultButtonsForLocale = (locale) => {
   return BUTTON_LOCALE_MAP.default
 }
 
+const DEFAULT_PROGRESS_TEXT = '{{current}} of {{total}}'
+
 const resolveButtonTexts = (locale, step, fallbackLocale) => {
   const defaults = getDefaultButtonsForLocale(locale || fallbackLocale)
   return {
@@ -109,6 +111,9 @@ const normalizeStep = (step, index = 0, defaultLocale = 'en-US') => {
     action,
     when: when && typeof when === 'object' ? { ...when } : { exists: true },
     locale: resolvedLocale,
+    allowClose: step.allowClose !== false,
+    showProgress: step.showProgress !== false,
+    progressText: step.progressText || DEFAULT_PROGRESS_TEXT,
   }
 }
 
@@ -132,6 +137,9 @@ const serializeSteps = (steps, defaultLocale) =>
       action,
       when,
       locale,
+      allowClose,
+      showProgress,
+      progressText,
     } = step
 
     const payload = {
@@ -154,6 +162,9 @@ const serializeSteps = (steps, defaultLocale) =>
     if (action) payload.action = action
     payload.when = when && typeof when === 'object' ? { ...when } : { exists: true }
     if (locale && locale !== defaultLocale) payload.locale = locale
+    if (allowClose === false) payload.allowClose = false
+    if (showProgress === false) payload.showProgress = false
+    if (progressText && progressText !== DEFAULT_PROGRESS_TEXT) payload.progressText = progressText
 
     return payload
   })
@@ -439,6 +450,9 @@ export const createGuidePlugin = (rawOptions = {}) => {
         locale: payload.locale || defaultLocale,
         scrollIntoView: typeof payload.scrollIntoView === 'boolean' ? payload.scrollIntoView : true,
         type: 'popover',
+        allowClose: payload.allowClose !== false,
+        showProgress: payload.showProgress !== false,
+        progressText: payload.progressText || DEFAULT_PROGRESS_TEXT,
       }
       const normalized = normalizeStep(base, state.steps.length, defaultLocale)
       if (!normalized) return
@@ -561,11 +575,12 @@ export const createGuidePlugin = (rawOptions = {}) => {
       }
 
       const api = ensureDriver()
-      const steps = candidates.map((step) => {
-        const popover = {
-          title: step.title || '引导提示',
-          description: step.description || '',
-        }
+      const totalSteps = candidates.length
+      const steps = candidates.map((step, index) => {
+      const popover = {
+        title: step.title || '引导提示',
+        description: step.description || '',
+      }
 
         const { next, prev, done } = resolveButtonTexts(
           step.locale,
@@ -590,6 +605,23 @@ export const createGuidePlugin = (rawOptions = {}) => {
 
         if (typeof step.overlayOpacity === 'number') {
           stepConfig.overlayOpacity = step.overlayOpacity
+        }
+
+        const buttons = ['next', 'previous']
+        if (step.allowClose !== false) {
+          buttons.push('close')
+        }
+        popover.showButtons = buttons
+
+        const showProgress = step.showProgress !== false
+        if (showProgress) {
+          const template = (step.progressText || DEFAULT_PROGRESS_TEXT)
+            .replace('{{current}}', String(index + 1))
+            .replace('{{total}}', String(totalSteps))
+          popover.showProgress = true
+          popover.progressText = template
+        } else {
+          popover.showProgress = false
         }
 
         const shouldScroll = step.scrollIntoView !== false
