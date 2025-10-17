@@ -414,7 +414,9 @@ export const createGuidePlugin = (rawOptions = {}) => {
       if (!nextValue && state.isPlaying) {
         actions.stop()
       }
-      setStatus(nextValue ? '编辑模式已开启' : '')
+      if (!nextValue) {
+        setStatus('')
+      }
     },
     enterCapture() {
       if (!editingEnabled) return
@@ -423,6 +425,7 @@ export const createGuidePlugin = (rawOptions = {}) => {
       if (typeof document !== 'undefined') {
         document.body.classList.add('guide-capture-mode')
       }
+      state.isEditing = false
     },
     cancelCapture() {
       if (!editingEnabled) return
@@ -443,6 +446,14 @@ export const createGuidePlugin = (rawOptions = {}) => {
       state.selectedStepId = normalized.id
       state.dirty = true
       syncMemory()
+      state.isEditing = true
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('guide-step-assigned', {
+            detail: { stepId: normalized.id },
+          }),
+        )
+      }
     },
     updateStep(id, patch) {
       if (!editingEnabled) return
@@ -484,6 +495,19 @@ export const createGuidePlugin = (rawOptions = {}) => {
       const stepsClone = [...state.steps]
       const [item] = stepsClone.splice(index, 1)
       stepsClone.splice(targetIndex, 0, item)
+      state.steps = stepsClone
+      state.dirty = true
+      syncMemory()
+    },
+    reorderStep(id, targetIndex) {
+      if (!editingEnabled) return
+      const fromIndex = state.steps.findIndex((step) => step.id === id)
+      if (fromIndex === -1) return
+      const boundedIndex = Math.max(0, Math.min(targetIndex, state.steps.length - 1))
+      if (fromIndex === boundedIndex) return
+      const stepsClone = [...state.steps]
+      const [item] = stepsClone.splice(fromIndex, 1)
+      stepsClone.splice(boundedIndex, 0, item)
       state.steps = stepsClone
       state.dirty = true
       syncMemory()
