@@ -42,6 +42,8 @@ const pageTitle = computed(() => {
       <p>测试提示：此 Demo 仅包含静态占位数据，可在脚本中注入真实引导逻辑。</p>
       <p>节点状态或实验配置请于各页面单独维护，便于差异化测试。</p>
     </footer>
+
+    <GuideEditorLayer />
   </div>
 </template>
 
