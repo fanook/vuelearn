@@ -20,8 +20,32 @@ const routeLabel = computed(() => state.activeRouteKey || '未知路由')
 const statusBanner = computed(() => state.statusMessage || '')
 const lastSavedLabel = computed(() => state.lastSavedAt || '—')
 const stepsCount = computed(() => state.steps.length)
-const progressPlaceholderCurrent = '{{current}}'
-const progressPlaceholderTotal = '{{total}}'
+const progressTemplateDefault = '{{current}} of {{total}}'
+
+const BUTTON_LABEL_MAP = {
+  default: { next: 'Next', prev: 'Previous', done: 'Done' },
+  'en-us': { next: 'Next', prev: 'Previous', done: 'Done' },
+  'zh-cn': { next: '下一步', prev: '上一步', done: '完成' },
+  zh: { next: '下一步', prev: '上一步', done: '完成' },
+  'zh-tw': { next: '下一步', prev: '上一步', done: '完成' },
+  'zh-hk': { next: '下一步', prev: '上一步', done: '完成' },
+}
+
+const toLocaleKey = (value) => (value || '').toLowerCase()
+
+const getButtonDefaultsForLocale = (locale) => {
+  const key = toLocaleKey(locale)
+  if (BUTTON_LABEL_MAP[key]) return BUTTON_LABEL_MAP[key]
+  const base = key.split('-')[0]
+  if (BUTTON_LABEL_MAP[base]) return BUTTON_LABEL_MAP[base]
+  return BUTTON_LABEL_MAP.default
+}
+
+const getDefaultButtonText = (step, type) => {
+  const locale = step.locale || defaultLocale.value || ''
+  const defaults = getButtonDefaultsForLocale(locale)
+  return defaults[type] || BUTTON_LABEL_MAP.default[type]
+}
 
 const sideOptions = [
   { label: '自动', value: '' },
@@ -46,6 +70,12 @@ const beginDrag = (event, id) => {
   if (event?.dataTransfer) {
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData('text/plain', id)
+    const card = event.target?.closest('.step-card')
+    if (card) {
+      const dragImageX = card.offsetWidth / 2
+      const dragImageY = Math.min(32, card.offsetHeight / 3)
+      event.dataTransfer.setDragImage(card, dragImageX, dragImageY)
+    }
   }
 }
 
@@ -230,15 +260,20 @@ const handleScrollToggle = (id, checked) => {
                 :key="step.id"
                 :class="['step-card', { active: state.selectedStepId === step.id, dragging: draggingId === step.id }]"
                 :data-step-id="step.id"
-                draggable="true"
-                @dragstart="(event) => beginDrag(event, step.id)"
-                @dragend="endDrag"
                 @dragover.prevent
                 @drop.prevent="dropOn(step.id)"
               >
                 <header class="step-card__header">
                   <div class="step-card__title">
-                    <span class="drag-handle" aria-hidden="true">⠿</span>
+                    <span
+                      class="drag-handle"
+                      aria-hidden="true"
+                      draggable="true"
+                      @dragstart="(event) => beginDrag(event, step.id)"
+                      @dragend="endDrag"
+                    >
+                      ⠿
+                    </span>
                     <span class="step-index">{{ index + 1 }}</span>
                     <button type="button" class="step-name" @click="actions.selectStep(step.id)">
                       {{ step.title || '未命名步骤' }}
@@ -258,6 +293,10 @@ const handleScrollToggle = (id, checked) => {
 
                 <div class="step-card__body">
                   <div class="form-grid">
+                    <label class="full readonly">
+                      <span>定位</span>
+                      <input type="text" :value="step.selector" readonly />
+                    </label>
                     <label class="full">
                       <span>标题</span>
                       <input
@@ -321,38 +360,35 @@ const handleScrollToggle = (id, checked) => {
                       <label>
                         <span>延迟 (ms)</span>
                         <input
-                        type="number"
-                        min="0"
-                        :value="typeof step.delay === 'number' ? step.delay : ''"
-                        @input="handleNumberInput(step.id, 'delay', $event.target.value)"
-                        placeholder="0"
-                      />
-                    </label>
-                    <label>
-                      <span>下一步按钮</span>
+                          type="number"
+                          min="0"
+                          :value="typeof step.delay === 'number' ? step.delay : ''"
+                          @input="handleNumberInput(step.id, 'delay', $event.target.value)"
+                          placeholder="0"
+                        />
+                      </label>
+                      <label>
+                        <span>下一步按钮</span>
                         <input
                           type="text"
-                          :value="step.nextBtnText || ''"
+                          :value="step.nextBtnText || getDefaultButtonText(step, 'next')"
                           @input="handleTextInput(step.id, 'nextBtnText', $event.target.value)"
-                          placeholder="默认文案"
                         />
-                    </label>
-                    <label>
-                      <span>上一步按钮</span>
+                      </label>
+                      <label>
+                        <span>上一步按钮</span>
                         <input
                           type="text"
-                          :value="step.prevBtnText || ''"
+                          :value="step.prevBtnText || getDefaultButtonText(step, 'prev')"
                           @input="handleTextInput(step.id, 'prevBtnText', $event.target.value)"
-                          placeholder="默认文案"
                         />
-                    </label>
+                      </label>
                       <label>
                         <span>完成按钮</span>
                         <input
                           type="text"
-                          :value="step.doneBtnText || ''"
+                          :value="step.doneBtnText || getDefaultButtonText(step, 'done')"
                           @input="handleTextInput(step.id, 'doneBtnText', $event.target.value)"
-                          placeholder="默认文案"
                         />
                       </label>
                       <label>
@@ -369,21 +405,10 @@ const handleScrollToggle = (id, checked) => {
                         <div class="checkbox-inline">
                           <input
                             type="checkbox"
-                            :checked="step.allowClose !== false"
+                            :checked="step.allowClose === true"
                             @change="handleTextInput(step.id, 'allowClose', $event.target.checked)"
                           />
                           <span>允许用户主动关闭提示</span>
-                        </div>
-                      </label>
-                      <label>
-                        <span>显示进度</span>
-                        <div class="checkbox-inline">
-                          <input
-                            type="checkbox"
-                            :checked="step.showProgress !== false"
-                            @change="handleTextInput(step.id, 'showProgress', $event.target.checked)"
-                          />
-                          <span>显示当前步骤 / 总步骤</span>
                         </div>
                       </label>
                       <label class="full">
@@ -393,13 +418,10 @@ const handleScrollToggle = (id, checked) => {
                           :value="step.progressText || progressTemplateDefault"
                           @input="handleTextInput(step.id, 'progressText', $event.target.value)"
                         />
-                        <small class="input-help">支持 {{ progressPlaceholderCurrent }} / {{ progressPlaceholderTotal }} 占位符。</small>
                       </label>
-                      <p class="hint-inline full">显示条件已固定为元素存在 (when.exists)。</p>
                     </div>
                   </details>
 
-                  <p class="selector">定位：<code>{{ step.selector }}</code></p>
                 </div>
               </li>
             </ul>
@@ -780,6 +802,10 @@ const handleScrollToggle = (id, checked) => {
   font-size: 16px;
 }
 
+.drag-handle:active {
+  cursor: grabbing;
+}
+
 .step-card__body {
   padding: 16px 18px 18px;
   display: grid;
@@ -855,6 +881,17 @@ const handleScrollToggle = (id, checked) => {
   gap: 6px;
   font-size: 12px;
   color: #475569;
+}
+
+.form-grid label.readonly input {
+  background: #f9fafb;
+  color: #6b7280;
+  cursor: default;
+}
+
+.form-grid label.readonly input:focus {
+  border-color: #e5e7eb;
+  box-shadow: none;
 }
 
 .form-grid .full {
@@ -968,8 +1005,4 @@ textarea {
 .inline-meta {
   font-size: 12px;
   color: #475569;
-}
-.input-help {
-  font-size: 11px;
-  color: #9ca3af;
 }

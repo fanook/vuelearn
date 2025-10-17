@@ -111,7 +111,7 @@ const normalizeStep = (step, index = 0, defaultLocale = 'en-US') => {
     action,
     when: when && typeof when === 'object' ? { ...when } : { exists: true },
     locale: resolvedLocale,
-    allowClose: step.allowClose !== false,
+    allowClose: step.allowClose === true,
     showProgress: step.showProgress !== false,
     progressText: step.progressText || DEFAULT_PROGRESS_TEXT,
   }
@@ -162,7 +162,7 @@ const serializeSteps = (steps, defaultLocale) =>
     if (action) payload.action = action
     payload.when = when && typeof when === 'object' ? { ...when } : { exists: true }
     if (locale && locale !== defaultLocale) payload.locale = locale
-    if (allowClose === false) payload.allowClose = false
+    if (allowClose === true) payload.allowClose = true
     if (showProgress === false) payload.showProgress = false
     if (progressText && progressText !== DEFAULT_PROGRESS_TEXT) payload.progressText = progressText
 
@@ -318,7 +318,7 @@ export const createGuidePlugin = (rawOptions = {}) => {
     driverInstance = driver({
       animate: true,
       showProgress: true,
-      allowClose: true,
+      allowClose: false,
       overlayOpacity: 0.65,
       overlayClickBehavior: 'close',
       stageBackground: 'rgba(15,23,42,0.75)',
@@ -450,7 +450,7 @@ export const createGuidePlugin = (rawOptions = {}) => {
         locale: payload.locale || defaultLocale,
         scrollIntoView: typeof payload.scrollIntoView === 'boolean' ? payload.scrollIntoView : true,
         type: 'popover',
-        allowClose: payload.allowClose !== false,
+        allowClose: payload.allowClose === true,
         showProgress: payload.showProgress !== false,
         progressText: payload.progressText || DEFAULT_PROGRESS_TEXT,
       }
@@ -608,7 +608,7 @@ export const createGuidePlugin = (rawOptions = {}) => {
         }
 
         const buttons = ['next', 'previous']
-        if (step.allowClose !== false) {
+        if (step.allowClose === true) {
           buttons.push('close')
         }
         popover.showButtons = buttons
@@ -660,7 +660,7 @@ export const createGuidePlugin = (rawOptions = {}) => {
         api.setConfig({
           animate: true,
           showProgress: true,
-          allowClose: true,
+          allowClose: false,
           overlayOpacity: 0.65,
           overlayClickBehavior: 'close',
           stageBackground: 'rgba(15,23,42,0.75)',
